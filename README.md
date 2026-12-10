@@ -3,7 +3,7 @@
 Simple human-readable configuration files with automatic type conversion
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Python Version](https://img.shields.io/badge/python-3.6+-blue.svg)](https://www.python.org/downloads/)
+[![Python Version](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/downloads/)
 
 ## Overview
 
@@ -325,7 +325,7 @@ print(oct(stat.st_mode)[-3:])  # Output: 600
 
 ## Requirements
 
-- Python 3.6 or higher
+- Python 3.9 or higher
 - No external dependencies (uses only Python standard library)
 
 ## License
@@ -336,7 +336,7 @@ MIT License - see [LICENSE](LICENSE) file for details
 
 The code is tested
 [using  *GitHub actions*](https://github.com/mennucc/plain-config/actions/workflows/test.yaml)
-inside an Ubuntu environment, for Python 3.8 up to 3.13 (but not yet with 3.14).
+inside an Ubuntu environment, for Python 3.9 up to 3.13 (but not yet with 3.14).
 
 ![Test results](https://github.com/mennucc/plain-config/actions/workflows/test.yaml/badge.svg)
 
