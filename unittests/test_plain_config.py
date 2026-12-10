@@ -631,5 +631,56 @@ class TestModifierCombinations(unittest.TestCase):
 
 
 
+class TestReview2026(unittest.TestCase):
+    """Problems found in the review of 2026 (see BUGS26.md)."""
+
+    def setUp(self):
+        self.test_dir = tempfile.mkdtemp()
+        self.f = os.path.join(self.test_dir, 'conf')
+
+    def tearDown(self):
+        shutil.rmtree(self.test_dir, ignore_errors=True)
+
+    def test_utf8_independent_of_locale(self):
+        " PC1: files are UTF-8, whatever the locale (e.g. LANG=C under a web server) "
+        import subprocess
+        env = dict(os.environ, LC_ALL='C', PYTHONCOERCECLOCALE='0', PYTHONUTF8='0')
+        code = ("import sys; sys.path.insert(0, sys.argv[1]); import plain_config as P; "
+                "P.write_config(sys.argv[2], {'name': 'citt\\u00e0'}); "
+                "print(ascii(P.read_config(sys.argv[2])[0]))")
+        p = subprocess.run([sys.executable, '-c', code, sourcedir, self.f], env=env,
+                           capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(p.stdout.strip(), ascii({'name': 'citt\u00e0'}))
+        # the file is UTF-8
+        with open(self.f, 'rb') as F:
+            self.assertEqual(F.read(), 'name=citt\u00e0\n'.encode('utf8'))
+
+    def test_non_finite_floats_in_containers(self):
+        " PC2: nan/inf inside a list or dict were written as `/r`, then lost on read "
+        for v in ([1.0, float('nan')], {'x': float('inf')}, (float('-inf'),)):
+            with self.subTest(v=v):
+                with self.assertRaises(RuntimeError):
+                    plain_config.write_config(self.f, {'v': v})
+                plain_config.write_config(self.f, {'v': v}, safe=False)
+                db, sdb = plain_config.read_config(self.f, safe=False)
+                self.assertEqual(repr(db), repr({'v': v}))
+        # finite floats are still `/r`
+        plain_config.write_config(self.f, {'v': [1.5]})
+        with open(self.f) as F:
+            self.assertEqual(F.read(), 'v/r=[1.5]\n')
+
+    def test_invalid_keys(self):
+        " PC3: a key that would not be read back is refused "
+        for k in ('#k', '  # k', 'a=b', 'a/b', 'a\nb', 'a\rb'):
+            with self.subTest(k=k):
+                with self.assertRaises(ValueError):
+                    plain_config.write_config(self.f, {k: 'v'})
+        for k in ('k#', ' k', 'k k', 'città'):
+            with self.subTest(k=k):
+                plain_config.write_config(self.f, {k: 'v'})
+                self.assertEqual(plain_config.read_config(self.f)[0], {k: 'v'})
+
+
 if __name__ == '__main__':
     unittest.main()

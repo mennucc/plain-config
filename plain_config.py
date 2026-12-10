@@ -82,6 +82,7 @@ import base64
 import copy
 import logging
 import ast
+import math
 from pathlib import Path
 
 logger = logging.getLogger('plain-config')
@@ -91,7 +92,15 @@ default_chmod = 0o600
 _eval_safe_item = (str, bytes, int, float, bool)
 _eval_safe_recurse = (tuple, list, set)
 
+class InvalidKey(ValueError, AssertionError):
+    """ a key that cannot be written (it would not be read back as the same key);
+    also an AssertionError, as in previous versions """
+
+
 def _check_eval_safe(S):
+    if isinstance(S, float):
+        # `repr` of nan and inf cannot be read back by `ast.literal_eval`
+        return math.isfinite(S)
     if S is None or  any (isinstance(S, t) for t in _eval_safe_item):
         return True
     if isinstance(S, dict):
@@ -203,7 +212,8 @@ def write_config(infofile, db, sdb=[], safe=True, rewrite_old = False,
     - Existing keys from `sdb` are emitted first, followed by any new keys in `db`.
     """
     if isinstance(infofile, (str, bytes, Path)): 
-        with open(infofile,'w') as F:
+        # always UTF-8, not the encoding of the locale (e.g. ASCII under a web server)
+        with open(infofile, 'w', encoding='utf-8') as F:
             mychmod(infofile)
             write_config(
                 F,
@@ -224,7 +234,12 @@ def write_config(infofile, db, sdb=[], safe=True, rewrite_old = False,
     def write_k_v(k,v,F):
         def write_split(F, m, k, v):
             return _write_split(F, m, k, v, split_long_lines, continuation_chars)
-        assert isinstance(k,str) and '=' not in k and '/' not in k
+        if not isinstance(k, str):
+            raise InvalidKey('keys must be strings, not {!r}'.format(k))
+        # a key that could not be read back as the same key
+        if '=' in k or '/' in k or any(_is_ctrl(j) for j in k) or k.lstrip().startswith('#'):
+            raise InvalidKey('invalid key {!r}: it cannot contain "=", "/", control characters, '
+                             'nor start with "#"'.format(k))
         if isinstance(v,str):
             if any( _is_ctrl(j) for j in v ):
                 if any( _is_ctrl_but_rnc(j)  for j in v ):
@@ -293,7 +308,7 @@ def read_config(infofile, safe=True):
     - Parsing continues after malformed lines, logging warnings so callers can react.
     """
     if isinstance(infofile, (str,bytes, Path)):
-        with open(infofile) as F:
+        with open(infofile, encoding='utf-8') as F:
             db = _read_config(F, safe)
         return db
     return  _read_config(infofile, safe)
